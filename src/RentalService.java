@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Collections;
 
-// This class contains:
-// 1) the fleet of cars
-// 2) the business logic for selecting the best car
+// SP: Simplicity of Design
+// This class has one responsibility: manage the fleet and apply recommendation logic securely.
 public class RentalService {
 
+    // SP: Least Privilege
+    // The fleet is private and final to reduce external modification risk.
     private final List<Car> fleet;
 
     public RentalService() {
@@ -17,8 +19,11 @@ public class RentalService {
         loadCars();
     }
 
-    // Loads the 9 selected cars into the system
+    // SP: Simplicity of Design
+    // All car loading is centralized in one method.
     private void loadCars() {
+        // SR: Reject invalid car objects
+        // If any car data is invalid, Car constructor will reject it safely.
         // ECONOMY
         fleet.add(new Car("BMW 230i Coupe 2025", "Coupe", RentalClass.ECONOMY, 30));
 
@@ -36,56 +41,82 @@ public class RentalService {
         // VAN
         fleet.add(new Car("Honda Odyssey EX-L 2025", "Van / Minivan", RentalClass.VAN, 22));
     }
-
+    
+    // SR: Protect internal rental rules from modification
+    // SP: Least Privilege
+    // Expose a read-only fleet view so outside code cannot modify the internal list.
     public List<Car> getFleet() {
-        return fleet;
+        return Collections.unmodifiableList(fleet);
     }
 
+    // SR: Recommend only eligible vehicles
+    // SP: Complete Mediation
+    // The recommendation logic re-checks the validated request before using it.
+    
     // Returns the best matching cars based on:
     // 1) passenger capacity
     // 2) lowest total cost
     // 3) highest comfort if costs are equal
-    public List<Car> getBestCars(int passengers, int rentalDays, double mileage) {
+    public List<Car> getBestCars(TripRequest request) {
+        if (request == null) {
+            // SP: Fail-Safe Default
+            // Deny processing if the request object is missing or invalid.            
+            throw new IllegalArgumentException("Trip request cannot be null.");
+        }
+
         List<Car> eligibleCars = new ArrayList<>();
 
-        // First, keep only cars that can carry the requested number of passengers
+        // SR: Recommend only eligible vehicles
+        // SP: Complete Mediation
+        // Every car is checked again before it is considered eligible.
         for (Car car : fleet) {
-            if (car.getRentalClass().getMaxPassengers() >= passengers) {
+            // SP: Defense in Depth
+            // Extra defensive check in case a null car is ever introduced into the fleet.
+            if (car == null) {
+                continue;
+            }
+
+            // SR: Recommend only eligible vehicles
+            // Only cars that can support the required passenger count are allowed.
+            if (car.getRentalClass().getMaxPassengers() >= request.passengers()) {
                 eligibleCars.add(car);
             }
         }
 
-        // If no cars are eligible, return empty list
+        // SP: Fail-Safe Default
+        // If no car meets the safety/eligibility conditions, return no recommendation.
         if (eligibleCars.isEmpty()) {
             return new ArrayList<>();
         }
 
-        // Sort by:
-        // 1) total cost ascending
-        // 2) comfort descending
-        // 3) name ascending for stable ordering
+        // SR: Preserve accuracy of financial calculations
+        // Cars are ordered by total cost first, then comfort, then name.
+        // This directly enforces the project rule safely and consistently.       
         eligibleCars.sort(
-                Comparator.comparing((Car c) -> c.calculateTotalCost(rentalDays, mileage))
+                Comparator.comparing((Car c) -> c.calculateTotalCost(request.rentalDays(), request.mileage()))
                         .thenComparing((Car c) -> c.getRentalClass().getComfortRank(), Comparator.reverseOrder())
                         .thenComparing(Car::getName)
         );
 
-        // Get the cheapest total cost
-        BigDecimal lowestCost = eligibleCars.get(0).calculateTotalCost(rentalDays, mileage);
+        // SR7: Preserve accuracy of financial calculations
+        // Get the minimum total cost after sorting.
+        BigDecimal lowestCost = eligibleCars.get(0).calculateTotalCost(request.rentalDays(), request.mileage());
 
-        // Among cheapest cars, get the best comfort rank
+        // SR: Recommend only eligible vehicles
+        // Among cheapest cars, choose the highest comfort rank.
         int bestComfort = eligibleCars.stream()
-                .filter(c -> c.calculateTotalCost(rentalDays, mileage).compareTo(lowestCost) == 0)
+                .filter(c -> c.calculateTotalCost(request.rentalDays(), request.mileage()).compareTo(lowestCost) == 0)
                 .mapToInt(c -> c.getRentalClass().getComfortRank())
                 .max()
                 .orElse(0);
 
-        // Return only cars with:
-        // same lowest total cost + same best comfort
+        // Return only the cars that match both:
+        // 1) lowest total cost
+        // 2) best comfort among cheapest options
         List<Car> bestCars = new ArrayList<>();
 
         for (Car car : eligibleCars) {
-            boolean sameLowestCost = car.calculateTotalCost(rentalDays, mileage).compareTo(lowestCost) == 0;
+            boolean sameLowestCost = car.calculateTotalCost(request.rentalDays(), request.mileage()).compareTo(lowestCost) == 0;
             boolean sameBestComfort = car.getRentalClass().getComfortRank() == bestComfort;
 
             if (sameLowestCost && sameBestComfort) {

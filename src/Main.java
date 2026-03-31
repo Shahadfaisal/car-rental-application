@@ -3,7 +3,8 @@ package src;
 import java.util.List;
 import java.util.Scanner;
 
-// Main application class
+// SP: Simplicity of Design
+// Main controls the application flow only: read input, create request, call service, print results.
 public class Main {
 
     public static void main(String[] args) {
@@ -23,7 +24,9 @@ public class Main {
 
         try (Scanner scanner = new Scanner(System.in)) {
 
-            // Read and validate user input
+            // SR: Validate all user input before processing
+            // SP: Complete Mediation
+            // All user input must pass through InputValidator before being accepted.           
             int passengers = InputValidator.readIntInRange(
                     scanner,
                     "Enter number of passengers (1-7): ",
@@ -31,6 +34,8 @@ public class Main {
                     7
             );
 
+            // SR: Validate all user input before processing
+            // SP: Complete Mediation
             int rentalDays = InputValidator.readIntInRange(
                     scanner,
                     "Enter number of rental days (1-365): ",
@@ -38,6 +43,8 @@ public class Main {
                     365
             );
 
+            // SR: Validate all user input before processing
+            // SP: Complete Mediation
             double mileage = InputValidator.readDoubleInRange(
                     scanner,
                     "Enter trip mileage (0.1 - 100000): ",
@@ -45,17 +52,27 @@ public class Main {
                     100000
             );
 
-            // Ask service for best recommendations
-            List<Car> bestCars = rentalService.getBestCars(passengers, rentalDays, mileage);
+            // SR: Reject invalid trip requests
+            // SP: Defense in Depth
+            // Second validation layer: even after InputValidator, TripRequest validates the same data again.
+            TripRequest request = new TripRequest(passengers, rentalDays, mileage);
 
-            // If no result exists
+
+            // SR: Recommend only eligible vehicles
+            // SP: Complete Mediation
+            // The validated request is passed into the service layer for secure recommendation logic.           
+            List<Car> bestCars = rentalService.getBestCars(request);
+
+            // SR: Recommend only eligible vehicles
+            // SP: Complete Mediation
+            // The validated request is passed into the service layer for secure recommendation logic.            
             if (bestCars.isEmpty()) {
                 System.out.println();
-                System.out.println("No available car can support " + passengers + " passengers.");
+                System.out.println("No available car can support " + request.passengers() + " passengers.");
                 return;
             }
 
-            // Print final recommendation(s)
+            // Output the final safe recommendation(s)
             System.out.println();
             System.out.println("================ RECOMMENDATION =================");
 
@@ -66,11 +83,24 @@ public class Main {
                 System.out.println("Passenger Cap. : " + car.getRentalClass().getMaxPassengers());
                 System.out.println("Comfort Level  : " + car.getRentalClass().getComfortLabel());
                 System.out.println("MPG            : " + car.getMpg());
-                System.out.println("Rental Cost    : $" + car.calculateRentalCost(rentalDays));
-                System.out.println("Fuel Cost      : $" + car.calculateFuelCost(mileage));
-                System.out.println("Total Cost     : $" + car.calculateTotalCost(rentalDays, mileage));
+
+                // SR: Preserve accuracy of financial calculations
+                // Use the validated request object as the trusted source for pricing output.              
+                System.out.println("Rental Cost    : $" + car.calculateRentalCost(request.rentalDays()));
+                System.out.println("Fuel Cost      : $" + car.calculateFuelCost(request.mileage()));
+                System.out.println("Total Cost     : $" + car.calculateTotalCost(request.rentalDays(), request.mileage()));
                 System.out.println("-------------------------------------------------");
             }
+        } catch (IllegalArgumentException ex) {
+            // SP: Fail Secure
+            // Reject invalid input safely with a controlled message.
+            System.out.println("Input rejected: " + ex.getMessage());
+        } catch (Exception ex) {
+            // SR: Fail safely without exposing internal details
+            // SP: Fail Secure
+            // Prevent leakage of internal exception details to the user.
+            System.out.println("The application could not complete the request safely.");
+            System.out.println("Please try again with valid input.");
         }
     }
 }

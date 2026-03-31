@@ -2,18 +2,20 @@ package src;
 
 import java.math.BigDecimal;
 
-// This enum represents the rental classes required by the project.
-// Each class has:
-// 1) daily rental price
-// 2) maximum number of passengers
-// 3) comfort level rank (used when total costs are equal)
+// SP: Least Privilege
+// SP: Simplicity of Design
+// Rental rules are centralized in one fixed enum to protect system integrity and avoid scattered logic.
 public enum RentalClass {
 
+    // SR: Protect internal rental rules from modification
+    // These fixed values define the official rental classes, rates, capacities, and comfort levels.   
     ECONOMY(new BigDecimal("45"), 4, 1, "Poor"),
     INTERMEDIATE(new BigDecimal("50"), 4, 2, "Medium"),
     STANDARD(new BigDecimal("55"), 5, 3, "Good"),
     VAN(new BigDecimal("70"), 7, 2, "Medium");
 
+    // SP: Least Privilege
+    // Fields are private and final so they cannot be changed externally after initialization.   
     private final BigDecimal dailyRate;
     private final int maxPassengers;
     private final int comfortRank;
